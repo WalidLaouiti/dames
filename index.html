@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeu de dames à deux</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--fond:#eef3f7;--carte:#fff;--encre:#14263b;--doux:#53677d;--bleu:#1d5a9b;--ligne:#c9d6e2;
+  --clair:#e3ecf4;--fonce:#4a82ba;--or:#f2b632}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.45 system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:4px 0 16px}
+fieldset{border:0;padding:0;margin:0 0 20px}
+legend{font-weight:700;margin-bottom:8px;padding:0}
+.choix{display:flex;gap:12px;align-items:flex-start;background:var(--carte);border:2px solid var(--ligne);
+  border-radius:10px;padding:12px;margin-bottom:8px;cursor:pointer}
+.choix:has(input:checked){border-color:var(--bleu)}
+.choix input{margin-top:4px;width:18px;height:18px;flex:none}
+.choix small{display:block;color:var(--doux);font-size:.9rem}
+#options{background:var(--carte);border-radius:10px;padding:4px 14px;margin-bottom:20px}
+#options label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--ligne)}
+#options label:last-of-type{border:0}
+#options input{width:22px;height:22px}
+select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--ligne);background:#fff;color:inherit}
+.couleurs{display:flex;gap:8px}
+.couleurs .choix{flex:1;margin:0}
+button.b{font:inherit;font-weight:600;min-height:46px;padding:8px 16px;border-radius:10px;border:2px solid var(--bleu);
+  background:transparent;color:var(--bleu);cursor:pointer}
+button.b.plein{background:var(--bleu);color:#fff}
+button.b.large{width:100%}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.rang{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#regles{color:var(--doux);font-size:.9rem;margin:0 0 8px}
+#statut{font-size:1.15rem;font-weight:700;min-height:1.5em;margin:0}
+#info{color:var(--doux);min-height:1.45em;margin:0 0 10px}
+#invit{background:var(--carte);border-radius:10px;padding:14px;margin-bottom:14px}
+#invit p{margin:0 0 8px}
+#lien{width:100%;font:inherit;font-size:.9rem;padding:10px;border:1px solid var(--ligne);border-radius:8px;color:inherit;background:#fff}
+#plateau{display:grid;width:100%;aspect-ratio:1;border:6px solid var(--encre);border-radius:8px;background:var(--encre)}
+.k{position:relative;border:0;padding:0;margin:0;background:var(--clair);min-width:0;min-height:0}
+.k.f{background:var(--fonce)}
+button.k{cursor:pointer}
+.k.dernier{background:#6f9f6c}
+.k.choisi{background:var(--or)}
+.k.cible::after{content:"";position:absolute;inset:34%;border-radius:50%;background:var(--or);box-shadow:0 0 0 2px var(--encre)}
+.p{position:absolute;inset:10%;border-radius:50%;display:grid;place-items:center;z-index:1}
+.p.blanc{background:#fffaf0;box-shadow:inset 0 0 0 3px #d9ccb0,0 2px 3px #0006;color:#9a6a00}
+.p.noir{background:#20222a;box-shadow:inset 0 0 0 3px #555a68,0 2px 3px #0006;color:var(--or)}
+.p.jouable{outline:3px solid var(--or)}
+.p.prise{opacity:.35}
+.p svg{width:62%;height:62%;fill:currentColor}
+.compte{display:flex;justify-content:space-between;margin:8px 2px;color:var(--doux)}
+</style>
+</head>
+<body>
+<main>
+  <section id="accueil" hidden>
+    <h1>Jeu de dames à deux</h1>
+    <fieldset id="variantes"><legend>Règles de la partie</legend>
+      <label class="choix"><input type="radio" name="v" value="inter" checked><span>Internationales
+        <small>10×10, 20 pions. Prise maximale obligatoire, en avant et en arrière. Dame volante.</small></span></label>
+      <label class="choix"><input type="radio" name="v" value="angl"><span>Anglaises / américaines
+        <small>8×8, 12 pions. Prise obligatoire. Le pion prend vers l'avant, la dame avance d'une case. Les noirs commencent.</small></span></label>
+      <label class="choix"><input type="radio" name="v" value="perso"><span>Tunisiennes / personnalisées
+        <small>Réglez vous-même les règles que vous avez l'habitude de jouer.</small></span></label>
+    </fieldset>
+    <div id="options" hidden>
+      <label>Plateau <select id="o-n"><option value="8">8×8, 12 pions</option><option value="10">10×10, 20 pions</option></select></label>
+      <label>Prise obligatoire <input type="checkbox" id="o-oblig" checked></label>
+      <label>Obligation de prendre le maximum <input type="checkbox" id="o-max"></label>
+      <label>Le pion peut prendre en arrière <input type="checkbox" id="o-arr"></label>
+      <label>Dame volante (plusieurs cases) <input type="checkbox" id="o-vol" checked></label>
+      <label>Qui commence <select id="o-prem"><option value="1">Blancs</option><option value="-1">Noirs</option></select></label>
+    </div>
+    <fieldset><legend>Votre couleur</legend><div class="couleurs">
+      <label class="choix"><input type="radio" name="c" value="1" checked>Blancs</label>
+      <label class="choix"><input type="radio" name="c" value="-1">Noirs</label>
+      <label class="choix"><input type="radio" name="c" value="0">Hasard</label>
+    </div></fieldset>
+    <button class="b plein large" id="creer">Créer la partie</button>
+  </section>
+
+  <section id="jeu" hidden>
+    <div id="invit" hidden>
+      <p><strong>Envoyez ce lien à votre adversaire.</strong> Gardez cette page ouverte, puis revenez-y après l'envoi.</p>
+      <input id="lien" readonly aria-label="Lien de la partie">
+      <div class="rang"><button class="b plein" id="partager">Partager</button><button class="b" id="copier">Copier le lien</button></div>
+    </div>
+    <p id="statut" role="status"></p>
+    <p id="info"></p>
+    <div id="plateau"></div>
+    <div class="compte"><span id="nb-b"></span><span id="nb-n"></span></div>
+    <p id="regles"></p>
+    <div class="rang" id="actions"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ===== Moteur de jeu =====
+   Plateau : tableau n*n ; 1 = pion blanc, 2 = dame blanche, -1 / -2 = noirs, 0 = vide. */
+const REGLES = {
+  inter:{v:"inter",n:10,oblig:true,max:true,arr:true,vol:true,prem:1},
+  angl:{v:"angl",n:8,oblig:true,max:false,arr:false,vol:false,prem:-1}
+};
+function nettoieRegles(c){
+  if(c && REGLES[c.v]) return REGLES[c.v];
+  c = c || {};
+  return {v:"perso",n:c.n===10?10:8,oblig:!!c.oblig,max:!!(c.oblig&&c.max),arr:!!c.arr,vol:!!c.vol,prem:c.prem===-1?-1:1};
+}
+function positionInitiale(R){
+  const n=R.n, b=new Array(n*n).fill(0), rangs=n/2-1;
+  for(let r=0;r<n;r++) for(let c=0;c<n;c++) if((r+c)%2){
+    if(r<rangs) b[r*n+c]=-1; else if(r>=n-rangs) b[r*n+c]=1;
+  }
+  return b;
+}
+const DIRS=[[-1,-1],[-1,1],[1,-1],[1,1]];
+function coupsLegaux(R,b,trait){
+  const n=R.n, prises=[], simples=[];
+  const ok=(r,c)=>r>=0&&c>=0&&r<n&&c<n;
+  function explore(piece,r,c,chemin,pris){
+    const dame=Math.abs(piece)===2; let suite=false;
+    for(const [dr,dc] of DIRS){
+      if(!dame && !R.arr && dr!==-trait) continue;
+      let y=r+dr,x=c+dc;
+      if(dame&&R.vol) while(ok(y,x)&&!b[y*n+x]){y+=dr;x+=dc;}
+      if(!ok(y,x)) continue;
+      const e=y*n+x;
+      if(b[e]*trait>=0 || pris.includes(e)) continue;
+      y+=dr;x+=dc;
+      while(ok(y,x)&&!b[y*n+x]){
+        suite=true;
+        explore(piece,y,x,[...chemin,y*n+x],[...pris,e]);
+        if(!(dame&&R.vol)) break;
+        y+=dr;x+=dc;
+      }
+    }
+    if(!suite && pris.length) prises.push({chemin,pris});
+  }
+  for(let i=0;i<b.length;i++){
+    const p=b[i]; if(p*trait<=0) continue;
+    const r=Math.floor(i/n), c=i%n, dame=Math.abs(p)===2;
+    b[i]=0; explore(p,r,c,[i],[]); b[i]=p;
+    for(const [dr,dc] of DIRS){
+      if(!dame && dr!==-trait) continue;
+      let y=r+dr,x=c+dc;
+      while(ok(y,x)&&!b[y*n+x]){
+        simples.push({chemin:[i,y*n+x],pris:[]});
+        if(!(dame&&R.vol)) break;
+        y+=dr;x+=dc;
+      }
+    }
+  }
+  if(prises.length && R.oblig){
+    if(!R.max) return prises;
+    const m=Math.max(...prises.map(k=>k.pris.length));
+    return prises.filter(k=>k.pris.length===m);
+  }
+  return prises.concat(simples);
+}
+function nouvellePosition(R){
+  const g={R,b:positionInitiale(R),trait:R.prem,calme:0,vues:{},fin:null,dernier:null};
+  g.vues[g.b.join()+g.trait]=1;
+  g.coups=coupsLegaux(R,g.b,g.trait);
+  return g;
+}
+function joue(g,chemin){
+  const cle=chemin.join(), k=g.coups.find(k=>k.chemin.join()===cle);
+  if(!k || g.fin) return false;
+  const n=g.R.n, de=chemin[0], a=chemin[chemin.length-1];
+  let p=g.b[de]; const pion=Math.abs(p)===1;
+  g.b[de]=0; for(const e of k.pris) g.b[e]=0;
+  if(pion && Math.floor(a/n)===(g.trait===1?0:n-1)) p*=2;
+  g.b[a]=p;
+  g.calme = pion||k.pris.length ? 0 : g.calme+1;
+  g.dernier=k; g.trait=-g.trait;
+  const pos=g.b.join()+g.trait; g.vues[pos]=(g.vues[pos]||0)+1;
+  g.coups=coupsLegaux(g.R,g.b,g.trait);
+  if(!g.coups.length) g.fin={gagnant:-g.trait,motif:g.b.some(x=>x*g.trait>0)?"plus aucun coup possible":"tous les pions sont pris"};
+  else if(g.vues[pos]>=3) g.fin={gagnant:0,motif:"même position trois fois"};
+  else if(g.calme>=(g.R.v==="angl"?80:50)) g.fin={gagnant:0,motif:"trop de coups sans prise ni avance de pion"};
+  return true;
+}
+
+/* ===== État partagé : l'hôte fait foi, l'invité reçoit l'état complet ===== */
+const $=id=>document.getElementById(id);
+const lire=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const ecrire=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const alea=l=>[...crypto.getRandomValues(new Uint8Array(l))].map(x=>"abcdefghijkmnpqrstuvwxyz23456789"[x%32]).join("");
+const id=(/^#partie=([a-z0-9]{12})$/.exec(location.hash)||[])[1];
+let etat=null, G=null, hote=false, connecte=false, choix=[], message="", animer=false;
+let peer=null, conn=null, vu=0, minuterie=0;
+const moi=()=>hote?etat.couleurHote:-etat.couleurHote;
+const fin=()=>G.fin||etat.fin;
+
+function reconstruit(e){
+  const g=nouvellePosition(nettoieRegles(e.R));
+  for(const m of e.coups) if(!Array.isArray(m)||!joue(g,m)) return null;
+  return g;
+}
+function agit(qui,m){            // exécuté uniquement chez l'hôte
+  if(!m || m.partie!==etat.partie) return;
+  const coul=qui==="h"?etat.couleurHote:-etat.couleurHote;
+  if(m.t==="coup"){
+    if(fin()||m.num!==etat.coups.length||G.trait!==coul||!Array.isArray(m.chemin)||!joue(G,m.chemin)) return;
+    etat.coups.push(m.chemin); etat.nulle=null; animer=true;
+  }else if(m.t==="abandon"){ if(fin()) return; etat.fin={gagnant:-coul,motif:"abandon"};
+  }else if(m.t==="nulle"){ if(fin()) return;
+    if(etat.nulle && etat.nulle!==qui) etat.fin={gagnant:0,motif:"accord des deux joueurs"}; else etat.nulle=qui;
+  }else if(m.t==="refus"){ etat.nulle=null;
+  }else if(m.t==="revanche"){ if(!fin()) return;
+    if(etat.revanche && etat.revanche!==qui){
+      etat={...etat,partie:etat.partie+1,couleurHote:-etat.couleurHote,coups:[],fin:null,nulle:null,revanche:null};
+      G=reconstruit(etat);
+    } else etat.revanche=qui;
+  }else return;
+  choix=[]; sauve(); envoie({t:"etat",etat}); affiche();
+}
+function sauve(){ ecrire("dames-hote-"+id,JSON.stringify(etat)); }
+function envoie(m){ if(conn&&conn.open) conn.send(m); }
+function demande(m){
+  if(!connecte) return;
+  m.partie=etat.partie;
+  if(hote) agit("h",m); else envoie(m);
+}
+function recoitEtat(e){
+  if(!e||!Array.isArray(e.coups)) return;
+  const g=reconstruit(e); if(!g) return;
+  animer=!!etat&&etat.partie===e.partie&&e.coups.length===etat.coups.length+1;
+  if(!etat||etat.partie!==e.partie||etat.coups.length!==e.coups.length) choix=[];
+  etat=e; G=g; affiche();
+}
+
+/* ===== Connexion ===== */
+function lie(c){
+  conn=c; vu=Date.now();
+  c.on("close",()=>{ if(conn===c) perdu(); });
+  c.on("error",()=>{ if(conn===c) perdu(); });
+}
+function perdu(){
+  const c=conn; conn=null; connecte=false;
+  if(c) try{c.close()}catch(e){}
+  affiche(); if(!hote) plusTard();
+}
+function plusTard(){ clearTimeout(minuterie); minuterie=setTimeout(hote?ouvreHote:rejoint,3000); }
+function ouvreHote(){
+  if(peer) peer.destroy();
+  const p=peer=new Peer("dames-"+id);
+  p.on("open",()=>{ message=""; affiche(); });
+  p.on("connection",c=>{
+    c.on("data",m=>{
+      if(!m) return;
+      if(m.t==="bonjour"){
+        if(typeof m.jeton!=="string") return;
+        if(etat.invite && etat.invite!==m.jeton){ c.send({t:"complet"}); return; }
+        etat.invite=m.jeton; sauve();
+        const ancien=conn; lie(c); if(ancien&&ancien!==c) try{ancien.close()}catch(e){}
+        connecte=true; c.send({t:"etat",etat}); affiche(); return;
+      }
+      if(c!==conn) return;
+      vu=Date.now();
+      if(m.t!=="ping") agit("g",m);
+    });
+  });
+  p.on("disconnected",()=>{ if(p===peer&&!p.destroyed) setTimeout(()=>{ if(p===peer&&p.disconnected&&!p.destroyed) p.reconnect(); },2000); });
+  p.on("error",e=>{
+    if(p!==peer) return;
+    if(e.type==="unavailable-id"){ message="Partie déjà ouverte dans un autre onglet ? Fermez-le. Pour tester seul, ouvrez le lien en navigation privée."; affiche(); plusTard(); }
+    else if(["network","server-error","socket-error","socket-closed"].includes(e.type)){ message="Service de connexion injoignable, nouvel essai…"; affiche(); if(!connecte) plusTard(); }
+  });
+}
+function rejoint(){
+  if(connecte) return;
+  if(peer) peer.destroy();
+  const p=peer=new Peer();
+  let jeton=lire("dames-jeton"); if(!jeton){ jeton=alea(16); ecrire("dames-jeton",jeton); }
+  clearTimeout(minuterie); minuterie=setTimeout(()=>{ if(!connecte){ message="L'adversaire ne répond pas encore. Sa page doit être ouverte. Nouvel essai…"; affiche(); rejoint(); } },15000);
+  p.on("open",()=>{
+    const c=p.connect("dames-"+id,{reliable:true}); lie(c);
+    c.on("open",()=>c.send({t:"bonjour",jeton}));
+    c.on("data",m=>{
+      if(!m||c!==conn) return; vu=Date.now();
+      if(m.t==="etat"){ clearTimeout(minuterie); connecte=true; message=""; recoitEtat(m.etat); }
+      else if(m.t==="complet"){ clearTimeout(minuterie); conn=null; message="Cette partie a déjà deux joueurs."; p.destroy(); affiche(); }
+    });
+  });
+  p.on("error",e=>{
+    if(p!==peer||connecte) return;
+    message=e.type==="peer-unavailable"?"L'adversaire n'a pas sa page ouverte. Nouvel essai…":"Connexion impossible pour le moment. Nouvel essai…";
+    affiche(); plusTard();
+  });
+}
+setInterval(()=>{ if(!connecte) return; envoie({t:"ping"}); if(Date.now()-vu>12000) perdu(); },3000);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden||!id) return;
+  vu=Math.max(vu,Date.now()-6000);
+  if(hote&&peer&&peer.disconnected&&!peer.destroyed) peer.reconnect();
+  if(!hote&&!connecte&&etat) rejoint();
+});
+
+/* ===== Affichage ===== */
+const COURONNE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v3H3zM3 6l5 4 4-7 4 7 5-4-2 10H5z"/></svg>';
+function descr(R){
+  if(R.v==="inter") return "Règles internationales, 10×10";
+  if(R.v==="angl") return "Règles anglaises / américaines, 8×8";
+  return "Règles personnalisées, "+R.n+"×"+R.n+" : prise "+(R.oblig?(R.max?"maximale obligatoire":"obligatoire"):"facultative")+
+    ", pion "+(R.arr?"prend aussi en arrière":"prend vers l'avant")+", dame "+(R.vol?"volante":"d'une case");
+}
+const candidats=()=>G.coups.filter(k=>choix.every((x,i)=>k.chemin[i]===x));
+function clic(i){
+  if(!connecte||fin()||G.trait!==moi()) return;
+  if(choix.length){
+    let c=candidats().filter(k=>k.chemin[choix.length]===i);
+    if(!c.length){ c=candidats().filter(k=>k.chemin[k.chemin.length-1]===i); if(c.length!==1) c=[]; }
+    if(c.length===1){ const chemin=c[0].chemin; choix=[]; demande({t:"coup",num:etat.coups.length,chemin}); if(!hote) affiche(); return; }
+    if(c.length){ choix.push(i); affiche(); return; }
+  }
+  choix = choix[0]!==i && G.coups.some(k=>k.chemin[0]===i) ? [i] : [];
+  affiche();
+}
+function bouton(txt,f,plein){
+  const b=document.createElement("button"); b.className="b"+(plein?" plein":""); b.textContent=txt; b.onclick=f; $("actions").append(b);
+}
+function affiche(){
+  $("actions").textContent="";
+  if(!etat){ $("statut").textContent="Connexion à la partie…"; $("info").textContent=message; $("plateau").hidden=true;
+    bouton("Créer une autre partie",()=>{location.hash=""}); return; }
+  $("plateau").hidden=false;
+  const f=fin(), m=moi(), aMoi=G.trait===m, n=G.R.n, nom=c=>c===1?"blancs":"noirs", soi=hote?"h":"g";
+  $("invit").hidden=!(hote&&!etat.invite);
+  $("statut").textContent = f ? (f.gagnant===0?"Partie nulle":f.gagnant===m?"Vous avez gagné !":"Vous avez perdu")
+    : !connecte ? (hote&&!etat.invite?"En attente de votre adversaire":"Adversaire déconnecté, reconnexion…")
+    : aMoi ? "À vous de jouer" : "Votre adversaire réfléchit";
+  let info="Vous avez les "+nom(m)+".";
+  if(f) info="Motif : "+f.motif+".";
+  else if(connecte&&etat.nulle) info=etat.nulle===soi?"Nulle proposée, en attente de la réponse.":"Votre adversaire propose la nulle.";
+  else if(connecte&&aMoi&&G.R.oblig&&G.coups[0].pris.length) info+=" Prise obligatoire.";
+  if(f&&etat.revanche) info+=etat.revanche===soi?" Revanche demandée.":" Votre adversaire veut une revanche.";
+  $("info").textContent=message||info;
+  $("regles").textContent=descr(G.R);
+  $("nb-b").textContent="Blancs : "+G.b.filter(x=>x>0).length; $("nb-n").textContent="Noirs : "+G.b.filter(x=>x<0).length;
+
+  const actif=connecte&&!f&&aMoi, cand=choix.length?candidats():[], cibles=new Set();
+  for(const k of cand) cibles.add(k.chemin[choix.length]);
+  const jouables=new Set(actif&&!choix.length?G.coups.map(k=>k.chemin[0]):[]);
+  const ici=choix[choix.length-1];
+  const enPrise=new Set(choix.length>1?cand[0].pris.slice(0,choix.length-1):[]);
+  const P=$("plateau"); P.textContent=""; P.style.gridTemplate="repeat("+n+",1fr)/repeat("+n+",1fr)";
+  let mobile=null;
+  for(let v=0;v<n*n;v++){
+    const i=m===1?v:n*n-1-v, r=Math.floor(i/n), c=i%n, fonce=(r+c)%2===1;
+    const k=document.createElement(fonce?"button":"div"); k.className="k"+(fonce?" f":"");
+    if(fonce){
+      let p=G.b[i]; if(choix.length){ if(i===choix[0]) p=0; if(i===ici) p=G.b[choix[0]]; }
+      k.dataset.i=i; k.onclick=()=>clic(i);
+      k.setAttribute("aria-label","abcdefghij"[c]+(n-r)+(p?(Math.abs(p)===2?", dame ":", pion ")+(p>0?"blanc":"noir"):", vide")+(cibles.has(i)?", coup possible":""));
+      if(!choix.length&&G.dernier&&G.dernier.chemin.includes(i)) k.classList.add("dernier");
+      if(i===ici) k.classList.add("choisi");
+      if(cibles.has(i)) k.classList.add("cible");
+      if(p){
+        const d=document.createElement("span"); d.className="p "+(p>0?"blanc":"noir")+(jouables.has(i)?" jouable":"")+(enPrise.has(i)?" prise":"");
+        if(Math.abs(p)===2) d.innerHTML=COURONNE;
+        k.append(d);
+        if(G.dernier&&i===G.dernier.chemin[G.dernier.chemin.length-1]) mobile=d;
+      }
+    }
+    P.append(k);
+  }
+  if(animer&&mobile&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
+    const t=G.dernier.chemin, a=t[t.length-1], s=m===1?1:-1, q=P.clientWidth/n; mobile.style.zIndex=5;
+    mobile.animate(t.map(x=>({transform:"translate("+s*(x%n-a%n)*q+"px,"+s*(Math.floor(x/n)-Math.floor(a/n))*q+"px)"})),{duration:220*(t.length-1),easing:"ease-in-out"});
+  }
+  animer=false;
+
+  if(connecte&&f&&etat.revanche!==soi) bouton(etat.revanche?"Accepter la revanche":"Revanche",()=>demande({t:"revanche"}),true);
+  if(connecte&&!f){
+    if(etat.nulle&&etat.nulle!==soi){ bouton("Accepter la nulle",()=>demande({t:"nulle"}),true); bouton("Refuser",()=>demande({t:"refus"})); }
+    else if(!etat.nulle) bouton("Proposer la nulle",()=>demande({t:"nulle"}));
+    bouton("Abandonner",()=>{ if(confirm("Abandonner la partie ?")) demande({t:"abandon"}); });
+  }
+  if(f||!connecte) bouton("Nouvelle partie, autres règles",()=>{location.hash=""});
+}
+
+/* ===== Démarrage ===== */
+window.addEventListener("hashchange",()=>location.reload());
+const coche=n=>document.querySelector('input[name="'+n+'"]:checked').value;
+const majOptions=()=>{ $("options").hidden=coche("v")!=="perso"; $("o-max").disabled=!$("o-oblig").checked; };
+$("variantes").onchange=$("options").onchange=majOptions; majOptions();
+$("creer").onclick=()=>{
+  const v=coche("v"), c=+coche("c"), nid=alea(12);
+  const R=nettoieRegles(v==="perso"?{n:+$("o-n").value,oblig:$("o-oblig").checked,max:$("o-max").checked,arr:$("o-arr").checked,vol:$("o-vol").checked,prem:+$("o-prem").value}:{v});
+  const e=JSON.stringify({partie:1,R,couleurHote:c||(Math.random()<.5?1:-1),coups:[],fin:null,nulle:null,revanche:null,invite:null});
+  try{ localStorage.setItem("dames-hote-"+nid,e); }catch(x){ alert("Votre navigateur bloque l'enregistrement local, nécessaire pour créer la partie."); return; }
+  location.hash="partie="+nid;
+};
+$("lien").value=location.href; $("lien").onclick=e=>e.target.select();
+$("partager").hidden=!navigator.share;
+$("partager").onclick=()=>navigator.share({title:"Jeu de dames",text:"Viens jouer aux dames avec moi :",url:location.href}).catch(()=>{});
+$("copier").onclick=async()=>{ try{ await navigator.clipboard.writeText(location.href); $("copier").textContent="Lien copié"; }catch(e){ $("lien").select(); } };
+
+if(!id) $("accueil").hidden=false;
+else{
+  $("jeu").hidden=false;
+  const s=lire("dames-hote-"+id);
+  if(s){ hote=true; etat=JSON.parse(s); G=reconstruit(etat); }
+  if(typeof Peer==="undefined") message="La bibliothèque de connexion n'a pas pu être chargée. Vérifiez Internet et rechargez la page.";
+  affiche();
+  if(typeof Peer!=="undefined") hote?ouvreHote():rejoint();
+}
+</script>
+</body>
+</html>
